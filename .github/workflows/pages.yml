@@ -22,7 +22,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build
         env:
-          API_URL: ${{ vars.API_URL }}
+          # Public address of the API server. Change it here if the server moves.
+          API_URL: https://34-58-134-170.sslip.io
         run: ./build-ui.sh dist
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

@@ -33,7 +33,7 @@ docker compose --profile ui up -d --build --wait
 **UI on GitHub Pages.**
 
 1. In the repository, set Settings → Pages → Source to **GitHub Actions**.
-2. Under Settings → Secrets and variables → Actions → Variables, add `API_URL` = `https://<your domain>`.
+2. Set `API_URL` in `.github/workflows/pages.yml` to `https://<your domain>`.
 3. Push to `main`, or run the "Publish UI to GitHub Pages" workflow by hand.
 
 `rules.js` runs on both sides, so after changing it update the API and the UI together.

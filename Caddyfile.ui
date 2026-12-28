@@ -1,0 +1,11 @@
+:8081
+
+handle /rules.js {
+	root * /ui/shared
+	file_server
+}
+handle {
+	root * /ui/public
+	file_server
+}
+header Cache-Control no-cache

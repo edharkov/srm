@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Raid · Events</title>
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#1d1a2b;--muted:#625d75;--line:#d9d6e3;--go:#5b3fd1}
+body{margin:0;background:#f4f3f8;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:34px 0 12px}h3{font-size:18px;margin:0}
+.muted{color:var(--muted);font-size:13px}
+.event,.pilots{background:#fff;border:1px solid var(--line);border-radius:10px}
+.event{display:grid;grid-template-columns:230px 1fr;margin-bottom:16px;overflow:hidden}
+.event .art{background:#eceaf3;padding:16px;display:flex;flex-direction:column;gap:10px}
+.event img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;display:block}
+.body{padding:16px 20px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}
+.switch{display:flex;align-items:center;gap:9px;font-weight:600;cursor:pointer}
+.switch input{appearance:none;width:44px;height:25px;border-radius:13px;background:#b7b3c6;position:relative;margin:0;cursor:pointer}
+.switch input:before{content:'';position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.switch input:checked{background:#198754}.switch input:checked:before{left:22px}
+fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
+legend{font-weight:600;font-size:14px;padding:0;margin-bottom:6px}
+.rule{display:flex;gap:8px;margin-bottom:7px}
+select,input[type=number],button{font:inherit;font-size:14px;height:34px;border:1px solid #bfbbcd;border-radius:6px;background:#fff;color:var(--ink);padding:0 9px}
+input[type=number]{width:96px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--go);border-color:var(--go);color:#fff}
+.link{border:0;background:none;color:var(--go);padding:0;height:28px}
+.foot{display:flex;gap:12px;align-items:center;margin-top:16px;flex-wrap:wrap}
+:is(button,input,select,a):focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.status{font-size:13px}.status.bad{color:#b3261e}
+.pilots{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 16px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+thead th{border:0;font-size:13px;color:var(--muted);font-weight:600}
+a{color:var(--go);font-weight:600}
+#login{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px;margin-top:22px;max-width:400px}
+#login label{display:block;font-weight:600;margin-bottom:8px}
+#login input{font:inherit;height:36px;border:1px solid #bfbbcd;border-radius:6px;padding:0 10px;flex:1;min-width:0}
+#login .foot{margin:0;flex-wrap:nowrap}
+#login p{margin:10px 0 0}
+[hidden]{display:none!important}
+@media(max-width:720px){.event{grid-template-columns:1fr}.rule{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Sunset Raid events</h1><div class="muted" id="top" role="status">Loading…</div></header>
+<form id="login" hidden>
+<label for="password">Management password</label>
+<div class="foot"><input id="password" type="password" autocomplete="current-password" required><button class="main">Sign in</button></div>
+<p class="status bad" id="loginError" role="alert"></p>
+</form>
+<div id="manage" hidden>
+<p class="muted">Changes reach open games right away. The audience decides who gets invited; pilots who already joined keep their event.</p>
+<div id="events"></div>
+<section id="demo" hidden>
+<h2>Demo pilots</h2>
+<div class="pilots"><table><thead><tr><th>Pilot</th><th>Coins</th><th>Kills</th><th>Sees now</th></tr></thead><tbody id="pilots"></tbody></table></div>
+<div class="foot"><a href="./?demo=demo-patrol" target="_blank">Open Pilot A's game</a><a href="./?demo=demo-invite" target="_blank">Open Pilot B's game</a><button id="reset">Reset both pilots</button><span class="muted">Puts both back to 45 coins. Open games update too.</span></div>
+</section>
+</div>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const metrics = { coins: 'Coins', kills: 'Lifetime kills', runs: 'Runs started', wave: 'Best wave reached' };
+const ops = { gte: 'at least', lt: 'fewer than' };
+const cards = new Map();
+// Kept for this tab only and forgotten when it closes.
+let password = sessionStorage.getItem('nova.admin') ?? '';
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+async function call(method, path, body) {
+  const raw = body instanceof Blob;
+  const authorization = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode('admin:' + password)));
+  const res = await fetch(window.API_URL + '/api/admin/' + path, { method, headers: { authorization }, body: raw ? body : body && JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed (' + res.status + ')'), { status: res.status });
+  return data;
+}
+const choose = (options, value) => {
+  const s = el('select', {}, ...Object.entries(options).map(([value, text]) => el('option', { value, textContent: text })));
+  s.value = value;
+  return s;
+};
+
+function makeCard(first) {
+  const id = first.id;
+  let event = first, dirty = false;
+  const img = el('img', { alt: '' }), file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+  const upload = el('button', { textContent: 'Replace illustration', onclick: () => file.click() });
+  const on = el('input', { type: 'checkbox' }), onText = el('span');
+  const stats = el('div', { className: 'muted' }), status = el('span', { className: 'status' });
+  status.setAttribute('role', 'status');
+  const priority = el('input', { type: 'number', min: 0, max: 1000 });
+  const save = el('button', { className: 'main', textContent: 'Save audience' }), undo = el('button', { textContent: 'Discard' });
+  const lists = { all: el('div'), any: el('div') };
+  const say = (text, bad = false) => { status.textContent = text; status.className = 'status' + (bad ? ' bad' : ''); };
+  const setDirty = d => { dirty = d; save.disabled = undo.disabled = !d; };
+  const touched = () => { setDirty(true); say('Not saved yet'); };
+
+  function rule(c) {
+    const row = el('div', { className: 'rule' }), m = choose(metrics, c.metric), o = choose(ops, c.op);
+    const v = el('input', { type: 'number', min: 0, value: c.value });
+    m.ariaLabel = 'Measure'; o.ariaLabel = 'Comparison'; v.ariaLabel = 'Value';
+    row.read = () => ({ metric: m.value, op: o.value, value: v.value === '' ? null : Number(v.value) });
+    for (const x of [m, o, v]) x.oninput = touched;
+    row.append(m, o, v, el('button', { textContent: 'Remove', onclick() { row.remove(); touched(); } }));
+    return row;
+  }
+  const group = (key, title) => el('fieldset', {}, el('legend', { textContent: title }), lists[key],
+    el('button', { className: 'link', textContent: 'Add condition', onclick() { lists[key].append(rule({ metric: 'coins', op: 'gte', value: 0 })); touched(); } }));
+  function fill() {
+    for (const k of ['all', 'any']) lists[k].replaceChildren(...event.audience[k].map(rule));
+    priority.value = event.priority;
+    setDirty(false);
+  }
+  async function change(run, done) {
+    say('Saving…');
+    try { event = (await run()).event; show(event); say(done); return true; }
+    catch (e) { say(e.message, true); show(event); return false; }
+  }
+  function show(e, s = null) {
+    if (e.v < event.v) return; // From a server that has not caught up yet.
+    const changed = e.v !== event.v;
+    event = e;
+    on.checked = e.enabled;
+    onText.textContent = e.enabled ? 'On' : 'Off';
+    const src = window.API_URL + e.art;
+    if (img.getAttribute('src') !== src) img.src = src;
+    if (changed && !dirty) fill();
+    if (s) stats.textContent = `${s[id + ':enlisted'] ?? 0} joined · ${s[id + ':finished'] ?? 0} finished · ${s[id + ':claimed'] ?? 0} claimed`;
+  }
+  on.onchange = () => change(() => call('PATCH', 'events/' + id, { enabled: on.checked }), on.checked ? 'Switched on' : 'Switched off');
+  file.onchange = () => { if (file.files[0]) change(() => call('PUT', 'events/' + id + '/art', file.files[0]), 'Illustration is live'); file.value = ''; };
+  priority.oninput = touched;
+  save.onclick = async () => {
+    const read = k => [...lists[k].children].map(r => r.read());
+    if (await change(() => call('PATCH', 'events/' + id, { priority: Number(priority.value), audience: { all: read('all'), any: read('any') } }), 'Audience saved')) fill();
+  };
+  undo.onclick = () => { fill(); say(''); };
+
+  const root = el('section', { className: 'event' },
+    el('div', { className: 'art' }, img, file, upload, el('span', { className: 'muted', textContent: 'PNG, JPEG or WebP, up to 4 MB. Shown at 16:9.' })),
+    el('div', { className: 'body' },
+      el('div', { className: 'top' }, el('h3', { textContent: first.title }), el('label', { className: 'switch' }, on, onText)),
+      stats,
+      group('all', 'Invite pilots who match all of these'),
+      group('any', 'and at least one of these (leave empty to skip)'),
+      el('div', { className: 'foot' }, el('label', {}, 'Priority ', priority), el('span', { className: 'muted', textContent: 'The highest one wins the card.' })),
+      el('div', { className: 'foot' }, save, undo, status)));
+  $('events').append(root);
+  fill();
+  return { show };
+}
+
+function describe(card) {
+  if (!card) return 'No event';
+  const { event, part, state } = card;
+  if (state === 'invite') return event.title + ' · invitation';
+  if (state === 'done') return event.title + ' · reward ready';
+  return `${event.title} · ${event.stepName} ${part.step + 1} of ${event.steps.length}, ${part.n}/${event.steps[part.step].goal}`;
+}
+async function refresh() {
+  try {
+    const s = await call('GET', 'state');
+    for (const e of s.events.sort((a, b) => a.title.localeCompare(b.title))) {
+      if (!cards.has(e.id)) cards.set(e.id, makeCard(e));
+      cards.get(e.id).show(e, s.stats);
+    }
+    $('demo').hidden = !s.pilots.length;
+    $('pilots').replaceChildren(...s.pilots.map(p => el('tr', {},
+      el('td', { textContent: p.name }), el('td', { textContent: p.coins }), el('td', { textContent: p.kills }),
+      el('td', { textContent: describe(p.card) }))));
+    $('top').textContent = 'Connected';
+    signedIn(true);
+  } catch (e) {
+    $('top').textContent = e.status === 401 ? 'Signed out' : 'Disconnected: ' + e.message;
+    if (e.status === 401) { $('loginError').textContent = password ? e.message : ''; password = ''; sessionStorage.removeItem('nova.admin'); signedIn(false); }
+  }
+}
+function signedIn(yes) {
+  $('manage').hidden = !yes;
+  if ($('login').hidden !== yes) { $('login').hidden = yes; if (!yes) $('password').focus(); }
+}
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  password = $('password').value;
+  sessionStorage.setItem('nova.admin', password);
+  $('password').value = '';
+  await refresh();
+};
+$('reset').onclick = async () => { $('reset').disabled = true; try { await call('POST', 'reset-demo'); await refresh(); } catch (e) { alert(e.message); } $('reset').disabled = false; };
+if (password) refresh(); else { $('top').textContent = ''; signedIn(false); }
+setInterval(() => { if (password) refresh(); }, 1500);
+</script>
+</body>
+</html>

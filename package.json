@@ -1,0 +1,14 @@
+{
+  "name": "sunset-raid-missions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server/main.ts",
+    "check": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": { "redis": "^6.4.0" },
+  "devDependencies": { "@types/node": "^26.6.12", "typescript": "^7.1.2" }
+}

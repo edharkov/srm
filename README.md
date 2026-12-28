@@ -80,6 +80,20 @@ GitHub Pages ── game and management page
 
 The game itself gained two functions, `game.onAction` and `game.setTotals`, because it did not expose pickups or let anyone add coins.
 
+## What the server trusts and what it checks
+
+| | Decided by | Detail |
+|---|---|---|
+| Kills, drops, runs, waves | **Browser, trusted** | Only the format is checked: known action types, increasing numbers, at most 200 actions per request and 10,000 coins per drop. There is no check that the play was possible |
+| A new player's starting totals | **Browser, trusted once** | Imported from the game's existing local save, up to 1 billion each |
+| Who the player is | Server | The token is the player ID signed with `TOKEN_SECRET`. Knowing an ID is not enough |
+| Joining an event | Server | Event is on, audience matches, not joined before, no other event in progress. It uses the server's totals, which come from trusted actions |
+| Step order and progress | Server | Only the current step counts, in the order the actions happened |
+| Reward amount, paid once | Server | The browser only names the event. The amount comes from Redis |
+| Event changes and artwork | Server | Password required. Values are validated, and images must be PNG, JPEG or WebP up to 4 MB |
+
+So a cheater can finish an event without playing, but cannot act as another player, claim an unfinished event or be paid twice for one. To close the gap, the server would check rates against what the game allows (drones per second, coins per drop, time between waves), or replay the run from recorded inputs.
+
 ## 10 million daily players
 
 **Load.** 10M × 24 minutes is 167,000 players online on average, so 500,000 is a 3× peak. 100,000 participants produce 100,000 actions/s. They send every 2 s (50,000 requests/s) and the other 400,000 every 10 s (40,000/s). I plan for **100,000 requests/s**.
@@ -102,11 +116,12 @@ The game itself gained two functions, `game.onAction` and `game.setTotals`, beca
 
 ## Left out
 
-- **Cheat protection.** The browser reports its own kills and coins, and the Live config panel makes drones trivial. The server checks the shape and size of requests, not whether the play was plausible. A new player's existing browser totals are also trusted once.
+- **Cheat protection.** See the table above. The Live config panel makes it easy, and the server accepts the result.
 - **Start and end times,** and creating events in the management page. Events are switched by hand, and new ones go in `server/seed.ts`.
-- **Accounts.** A player is tied to one browser. Demo pilots are shared by everyone with the link; set `DEMO=0` to remove them.
-- **Management** has one shared password and no change history, and its sign-in page is public. There is no rate limiting.
-- **Durability.** Redis writes to disk every second, so a crash can lose about the last second. Coins and claims are lost or kept together.
+- **Accounts.** A player is tied to one browser. Clearing its data creates a new player, who can earn the rewards again. Tokens do not expire, and anyone who copies one can play as that player. Demo pilots are shared by everyone with the link; set `DEMO=0` to remove them.
+- **Management** has one shared password and no change history, and its sign-in page is public. There is no rate limiting, for players or for password attempts.
+- **Durability.** Redis writes to disk every second, so a crash can lose about the last second. Coins and claims are lost or kept together. There are no backups, and inactive players are never removed.
+- **Switching an event off** can miss the last 2 seconds of a player's progress, because browsers send in batches.
 - **High availability.** The compose setup is one machine.
 
 ## AI use

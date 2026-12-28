@@ -80,6 +80,23 @@ GitHub Pages ── game and management page
 
 The game itself gained two functions, `game.onAction` and `game.setTotals`, because it did not expose pickups or let anyone add coins.
 
+## Login
+
+**Players have no login.** The brief does not ask for one, and a sign-up form would stand between a new player and the game. Instead:
+
+1. On the first visit the server creates a random player ID and returns it signed: `<id>.<HMAC-SHA256(id, TOKEN_SECRET)>`.
+2. The browser keeps this token in `localStorage` and sends it in the `Authorization` header.
+3. The server recalculates the signature and answers 401 if it differs.
+
+- **Why signed:** the ID alone is visible, for example in the live-update address, so it must not be enough to act as that player.
+- **Why no session store:** any app server can check a token without a database lookup.
+- **Why not cookies:** the UI and the API are on different sites, where browsers often block cookies. The cost is that a script running on the page could read the token.
+- **Demo pilots** are the exception: their links give anyone a valid token, so reviewers can start at once.
+
+**The producer has one shared password,** checked by the server on every management request and kept in the browser only until the tab closes.
+
+For a real release I would add accounts (for example Google or Apple sign-in) linked to the existing player ID, so progress moves between devices, plus expiring tokens and a named login for each producer.
+
 ## What the server trusts and what it checks
 
 | | Decided by | Detail |

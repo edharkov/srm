@@ -2,10 +2,11 @@
 
 The game with one event card, a backend that runs the events, and a management page. The original brief is in [ASSIGNMENT.md](ASSIGNMENT.md).
 
-- Live game: _add link_
-- Management: _add link_`/admin.html`
+- **Live game:** https://edharkov.github.io/srm/
+- **Management:** https://edharkov.github.io/srm/admin.html (password sent separately)
+- **Demo pilots:** [Pilot A](https://edharkov.github.io/srm/?demo=demo-patrol), four of five patrols done, and [Pilot B](https://edharkov.github.io/srm/?demo=demo-invite), looking at the invitation
 
-The UI is static and hosted on GitHub Pages. The server runs only the API.
+The UI is static and hosted on GitHub Pages. The API runs on a Google Cloud VM.
 
 ## Run it locally
 
@@ -24,9 +25,9 @@ docker compose --profile ui up -d --build --wait
 
 ## Deploy
 
-**API on EC2.** It needs a domain name, because GitHub Pages is HTTPS and browsers refuse to call plain HTTP from it. `<ip-with-dashes>.sslip.io` works without buying one.
+**API on a VM** (here Google Cloud, an `e2-small` is enough). It needs a domain name, because GitHub Pages is HTTPS and browsers refuse to call plain HTTP from it. `<ip-with-dashes>.sslip.io` works without buying one.
 
-1. Install Docker, open ports 80 and 443, and copy the project over.
+1. Reserve a static IP, allow HTTP and HTTPS traffic, install Docker and clone the repository.
 2. Create `.env` from `.env.example`. Set new secrets, `SITE_ADDRESS=<your domain>` and `UI_ORIGIN=https://<github-name>.github.io` (no path).
 3. Run `docker compose up -d --build --wait`. Caddy gets the certificate by itself.
 
@@ -53,6 +54,10 @@ Both pilots start with 45 coins and 20 kills, one pickup away from Sunken Treasu
 At 50 coins both pilots match both audiences, so the rule is: **a reward to claim, then the event in progress, then the highest-priority invitation.** The audience decides who is invited, not who may continue.
 
 One consequence: a pilot who finishes Sunken Treasure first has 200 coins or more, so Night Watch no longer invites them.
+
+**Playing as a normal new player** usually leads to Sunken Treasure, not Night Watch. Clearing wave 1 tends to give 50 coins and 10 kills before the player reaches wave 2 or a third run, and the 150-coin reward then puts them over Night Watch's limit. This follows from the audiences in the brief, so I kept them. If the producer wants more pilots in Night Watch, raising its coin limit on the management page is enough.
+
+To see all five patrols, reset the pilots, open Pilot B and press **Enlist** before Start.
 
 To test live control, switch events or edit an audience in the management page and watch both games.
 
@@ -106,9 +111,12 @@ The game itself gained two functions, `game.onAction` and `game.setTotals`, beca
 
 ## AI use
 
-Claude Code wrote the backend, event card, management page, tests and this README from the brief. The choice of Redis and Docker Compose was mine.
+Claude Code wrote the backend, event card, management page, tests and this README from the brief. Redis, Docker Compose, and hosting the UI on GitHub Pages with an API-only server were my decisions.
 
 Checks it ran:
 
 - Rule tests, and server tests with two servers sharing one Redis, including 20 simultaneous claims. The server tests also passed on a three-node Redis Cluster.
 - Both cases played in the real game in Chrome against the Docker Compose stack, with the UI on a separate address and subpath as on GitHub Pages, plus live switching, an audience change, and a full server outage with a page reload.
+- The live site played as two new players: one qualified on the third run and finished both events, the other qualified at wave 2.
+
+I played the live game myself as a demo pilot and as new players, checked the saved player records in Redis, and changed Night Watch's audience on the live management page. That is how I noticed that normal play rarely reaches Night Watch.
